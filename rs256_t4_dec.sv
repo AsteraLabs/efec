@@ -488,7 +488,7 @@ endmodule
 // Purpose: Top-level RS(256,248) t=4 decoder.  Computes syndromes on the
 //          incoming codeword (s_calc), passes them to ea_unr for polynomial
 //          solving, then to ec for Chien/Forney error correction.  A one-hot
-//          circular FIFO (depth = 2*t = 8) delays the raw data to align with
+//          circular FIFO (depth = 2*t+2 = 10) delays the raw data to align with
 //          the correction pipeline; the corrected output is XORed with the
 //          FIFO output.
 // ---------------------------------------------------------------------------
@@ -496,7 +496,7 @@ module rs256_t4_dec #(
     parameter             t          = 4,
     parameter             w          = 8,
     parameter             n          = 256,
-    localparam            FIFO_DEPTH = 2 * t
+    localparam            FIFO_DEPTH = 2 * t + 2    // flits in flight = decode latency: 1 (syndrome) + 2t (EA) + 1 (ec)
 ) (
     // Inputs
     input  logic                    clk,
@@ -600,7 +600,7 @@ module rs256_t4_dec #(
 
     // ---------------------------------------------------------------------------
     // Data delay FIFO
-    // One-hot circular FIFO (depth = 2*t = 8) delays raw input to align with
+    // One-hot circular FIFO (depth = 2*t+2 = 10) delays raw input to align with
     // the correction pipeline.  FIFO output is XORed with ecp.
     // ---------------------------------------------------------------------------
     logic [n-1:0][w-1:0] fifo [FIFO_DEPTH-1:0];
