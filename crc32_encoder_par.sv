@@ -43,6 +43,11 @@
 //   Init      : 0x00000000  (pre-inversion;  set to 0 so that all-zero data produces a zero CRC)
 //   Final XOR : 0x00000000  (post-inversion; set to 0 so that all-zero data produces a zero CRC)
 //   Bit order : LSB-first (data_in[0] is the oldest/first-processed bit)
+//   Byte order: frame byte (w*BYTES_PER_WORD + b) is data_in[8*b +: 8] of word w,
+//               i.e. the same packing as logic [n-1:0][7:0] in the RS blocks and as
+//               crc32_checker.  The CRC therefore covers bytes 0..241 in order, each
+//               byte LSB first, followed by the 14 zero pad bytes, and the result does
+//               not depend on DATA_WIDTH.
 //
 // DATA_WIDTH parameter (elaboration-time, not SW-configurable): 128 | 256 | 1024
 //
@@ -76,7 +81,7 @@ module crc32_encoder #(
 
     // Data input
     input  logic                    valid_in,   // data_in is valid this cycle
-    input  logic [DATA_WIDTH-1:0]   data_in,    // input word; bit 0 is oldest bit
+    input  logic [DATA_WIDTH-1:0]   data_in,    // input word; byte b at [8*b +: 8], bit 0 is oldest
     input  logic                    last_in,    // last word of the 256-byte frame
                                                 // (qualified by valid_in)
 
@@ -183,13 +188,13 @@ endfunction
 //
 // Any byte within the current word that falls at or beyond PAYLOAD_BYTES
 // is replaced with 0x00 before the CRC computation.
-// Byte b within the current word occupies bits [(DATA_WIDTH-1 - b*8) -: 8].
+// Byte b within the current word occupies bits [8*b +: 8].
 // ---------------------------------------------------------------------------
 always_comb begin : pad_mask_PROC
     s_data_padded = data_in;
     if (r_word_cnt == CNT_WD'(PAD_WORD_IDX)) begin
         for (int b = PAD_START_OFFS; b < BYTES_PER_WORD; b++)
-            s_data_padded[(DATA_WIDTH-1 - b*8) -: 8] = 8'h00;
+            s_data_padded[8*b +: 8] = 8'h00;
     end
 end : pad_mask_PROC
 

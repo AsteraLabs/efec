@@ -78,7 +78,7 @@ module crc32_checker #(
 
     // Data input
     input  logic          valid_in,    // data_in is valid this cycle
-    input  logic [DIN_WD-1:0] data_in,     // received word; byte 0 at data_in[1023:1016]
+    input  logic [DIN_WD-1:0] data_in,     // received bytes 0..241; byte b at data_in[8*b +: 8]
     input  logic          last_in,     // last word of the 256-byte frame
                                        // (qualified by valid_in)
 
