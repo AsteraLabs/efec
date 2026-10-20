@@ -348,7 +348,9 @@ module ec_t5 #(
     logic        [2:0]   L_poly_deg;
 
     // ---------------------------------------------------------------------------
-    // Chien search: L(alpha^i) = sum_k L[k] * H[k][i],  H[k][i] = alpha^(k*i)
+    // Chien search: chien[i] = sum_k L[k] * H[k][i] = L(alpha^(254-i)),
+    //   H[k][i] = alpha^(k*(254-i)).  A root at i marks an error in byte 253-i
+    //   (byte 254 for i = 254); see the ecp mapping below.
     // ---------------------------------------------------------------------------
     always_comb begin : chien_PROC
         for (int i = 0; i < n-1; i++)
