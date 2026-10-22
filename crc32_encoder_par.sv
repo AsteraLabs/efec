@@ -38,7 +38,8 @@
 //   requiring very long loop unrolling.
 //
 //   Payload  : 242 bytes (PCIe data, supplied by caller)
-//   Padding  : 14 bytes forced to 0x00 internally
+//   Padding  : 14 bytes forced to 0x00 internally; their x^112 factor is removed from
+//              the result (crc32_unpad), so they do not change the signature
 //   Polynomial: 0xBA0DC66B (Koopman) → normal form 0x741B8CD7
 //   Init      : 0x00000000  (pre-inversion;  set to 0 so that all-zero data produces a zero CRC)
 //   Final XOR : 0x00000000  (post-inversion; set to 0 so that all-zero data produces a zero CRC)
@@ -46,8 +47,14 @@
 //   Byte order: frame byte (w*BYTES_PER_WORD + b) is data_in[8*b +: 8] of word w,
 //               i.e. the same packing as logic [n-1:0][7:0] in the RS blocks and as
 //               crc32_checker.  The CRC therefore covers bytes 0..241 in order, each
-//               byte LSB first, followed by the 14 zero pad bytes, and the result does
-//               not depend on DATA_WIDTH.
+//               byte LSB first, and the result does not depend on DATA_WIDTH.
+//   Signature : R(x) = M(x)*x^32 mod P(x), M(x) = bytes 0..241 as the bit stream above (the
+//               14 zero pad bytes do not enter R).  In the flit R is the lowest-degree part of
+//               the polynomial, directly after the data, highest degree first: flit byte 242+i
+//               bit j = R[31-(8i+j)].  Bytes 0..245 read as one polynomial are then a multiple
+//               of P(x), and every error burst of <= 32 bits is detected.
+//   crc_out/crc_in: flit bytes 242..245 as they go on the wire, crc[8i+j] = flit byte
+//               242+i bit j (= R[31-(8i+j)]), so with natural packing flit[245:242] = crc.
 //
 // DATA_WIDTH parameter (elaboration-time, not SW-configurable): 128 | 256 | 1024
 //
@@ -86,7 +93,7 @@ module crc32_encoder #(
                                                 // (qualified by valid_in)
 
     // CRC output (one-cycle pipeline delay after last_in, matches reference)
-    output logic [31:0]             crc_out,    // CRC-32 result
+    output logic [31:0]             crc_out,    // CRC-32 signature as flit bytes 242..245 (flit[245:242])
     output logic                    crc_valid   // one-cycle pulse: crc_out is valid
 );
 
@@ -184,6 +191,30 @@ function automatic logic [31:0] crc32_update (
 endfunction
 
 // ---------------------------------------------------------------------------
+// Pad removal
+//
+// The frame is processed as 256 bytes with bytes 242..255 forced to zero, which
+// leaves R(x)*x^112 in the accumulator.  Multiplying by x^-112 mod P(x) (112 steps
+// of the GF(2)-linear x^-1 map; P has a non-zero constant term, so x is invertible)
+// gives R(x) = M(x)*x^32 mod P(x).  Synthesis reduces this to a 32x32 XOR matrix.
+// ---------------------------------------------------------------------------
+function automatic logic [31:0] crc32_unpad (input logic [31:0] c);
+    logic [31:0] r;
+    r = c;
+    for (int i = 0; i < 8 * (TOTAL_BYTES - PAYLOAD_BYTES); i++)
+        r = r[0] ? (((r ^ CRC_POLY) >> 1) | 32'h8000_0000) : (r >> 1);
+    return r;
+endfunction
+
+// ---------------------------------------------------------------------------
+// Flit order: R(x) highest degree first, crc[8i+j] = R[31-(8i+j)] (32-bit reversal)
+// ---------------------------------------------------------------------------
+function automatic logic [31:0] crc32_flit_order (input logic [31:0] r);
+    for (int i = 0; i < 32; i++)
+        crc32_flit_order[i] = r[31-i];
+endfunction
+
+// ---------------------------------------------------------------------------
 // Pad masking
 //
 // Any byte within the current word that falls at or beyond PAYLOAD_BYTES
@@ -257,7 +288,7 @@ always_ff @(posedge clk or negedge rst_n) begin : crc_out_PROC
         end else if (!halt_in) begin
             r_crc_valid <= valid_in & last_in;
             if (valid_in & last_in)
-                r_crc_out <= s_crc_next ^ CRC_FXOR;  // post-inversion
+                r_crc_out <= crc32_flit_order(crc32_unpad(s_crc_next) ^ CRC_FXOR);  // remove pad, flit order
         end
     end
 end : crc_out_PROC
