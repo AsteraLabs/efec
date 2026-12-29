@@ -346,6 +346,8 @@ module ec_t5 #(
     logic                last_symbol_error_rt;
     logic        [w-1:0] S0_rt;
     logic        [2:0]   L_poly_deg;
+    logic        [2:0]   O_poly_deg;
+    logic                deg_ok;       // decode passed all consistency checks
 
     // ---------------------------------------------------------------------------
     // Chien search: L(alpha^i) = sum_k L[k] * H[k][i],  H[k][i] = alpha^(k*i)
@@ -373,6 +375,7 @@ module ec_t5 #(
             last_symbol_error_rt <= '0;
             init_rt              <= '0;
             L_poly_deg           <= '0;
+            O_poly_deg           <= '0;
         end else begin
             if (init) begin
                 if (!no_error & !last_symbol_error) begin
@@ -395,6 +398,7 @@ module ec_t5 #(
                 no_error_rt          <= no_error;
                 last_symbol_error_rt <= last_symbol_error;
                 L_poly_deg           <= poly_degree(L);
+                O_poly_deg           <= o_poly_degree(O);
             end
             init_rt <= init;
         end
@@ -428,12 +432,18 @@ module ec_t5 #(
         err_num = root_num(zero[n-2:0]);
         ready   = init_rt;
 
+        // A valid decode needs: deg L >= 1, deg L == number of roots found, and
+        // deg O <= deg L.  For nu RS-part errors (plus an optional byte-255 error)
+        // O = sum_i e_i*prod_{j!=i}(1 - X_j x) + e_255*L, so deg O <= nu = deg L.
+        // deg O > deg L means no such error pattern exists (>t errors).
+        deg_ok = (L_poly_deg != 3'd0) & (L_poly_deg == err_num) & (O_poly_deg <= L_poly_deg);
+
         pm_no_error = no_error_rt;
-        pm_1_error  = !no_error_rt & (L_poly_deg == err_num) & (L_poly_deg == 3'd1);
-        pm_2_error  = !no_error_rt & (L_poly_deg == err_num) & (L_poly_deg == 3'd2);
-        pm_3_error  = !no_error_rt & (L_poly_deg == err_num) & (L_poly_deg == 3'd3);
-        pm_4_error  = !no_error_rt & (L_poly_deg == err_num) & (L_poly_deg == 3'd4);
-        pm_5_error  = !no_error_rt & (L_poly_deg == err_num) & (L_poly_deg == 3'd5);
+        pm_1_error  = !no_error_rt & deg_ok & (L_poly_deg == 3'd1);
+        pm_2_error  = !no_error_rt & deg_ok & (L_poly_deg == 3'd2);
+        pm_3_error  = !no_error_rt & deg_ok & (L_poly_deg == 3'd3);
+        pm_4_error  = !no_error_rt & deg_ok & (L_poly_deg == 3'd4);
+        pm_5_error  = !no_error_rt & deg_ok & (L_poly_deg == 3'd5);
 
         // Symbol 255 error shifts the corrected-symbol count up by one
         if (pm_symbol_err[255]) begin
@@ -443,7 +453,7 @@ module ec_t5 #(
             if (pm_1_error) begin pm_1_error = 1'b0; pm_2_error = 1'b1; end
         end
 
-        pm_fail = !no_error_rt & (L_poly_deg != err_num);
+        pm_fail = !no_error_rt & !deg_ok;
         if (last_symbol_error_rt) begin pm_1_error = 1'b1; pm_fail = 1'b0; end
     end : correction_PROC
 
@@ -461,6 +471,13 @@ module ec_t5 #(
             5'b00001: return 3'd1;
             default:  return 3'd0;
         endcase
+    endfunction
+
+    // o_poly_degree: degree of the error-evaluator O(x) (0 when O is constant or zero)
+    function automatic [2:0] o_poly_degree (input [t-1:0][w-1:0] poly);
+        o_poly_degree = 3'd0;
+        for (int i = 1; i < t; i++)
+            if (|poly[i]) o_poly_degree = 3'(i);
     endfunction
 
     // root_num: count set bits in zero[] using a two-level tree adder
