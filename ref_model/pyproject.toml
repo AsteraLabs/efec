@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=64"]       # 64+: editable installs (pip install -e .)
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "efec-ref"
+version = "1.0.0"
+description = "Reference model of the eFEC flit protection: eFEC mode 0/1/2 (extended RS, t=3/4/5) with CRC mode 0 (CRC-8) or 1 (CRC-8 + CRC-32)"
+readme = "README.md"
+requires-python = ">=3.8"
+license = {text = "BSD-3-Clause"}
+dependencies = []            # standard library only
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "License :: OSI Approved :: BSD License",
+    "Topic :: Scientific/Engineering",
+]
+
+[project.scripts]
+efec_ref = "efec_ref:main"
+
+[tool.setuptools]
+package-dir = {"" = "python"}
+py-modules = ["efec_ref"]
