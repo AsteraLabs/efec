@@ -37,7 +37,8 @@
 // with mu = omega^14 = 0x9.  The tower's base field GF(2^4) uses primitive
 // polynomial x^4 + x + 1 (P4 = 5'b10011).
 //
-// Exported symbols (consumed by efec_enc.sv and efec_dec.sv via `include):
+// Exported symbols (declared at compilation-unit scope and used by rs256_t*_enc.sv
+// and rs256_t*_dec.sv; compile this file first in the same compilation unit):
 //   H             -- 10 x 256 parity-check matrix for RS(256,246..250) over GF(2^8)
 //   gf8_mult_comp -- GF(2^8) multiply (composite-field)
 //   gf8_pow2_comp -- GF(2^8) square
@@ -52,7 +53,14 @@
 
 // ---------------------------------------------------------------------------
 // Parity-check matrix H
-// H[y][x] = alpha^(y*x) in GF(2^8), where alpha is the field primitive element.
+// H[y][x] = alpha^(y*(254-x)) for codeword positions x = 0..254, and
+// H[y][255] = (y == 0) for the overall-parity (extension) symbol, where
+// alpha = 8'h10 (= beta, a primitive element of order 255).
+// The initializer lists each row starting at x = 255 (packed-array MSB first).
+// Equivalently: bytes 0..254 form RS(255, 256-2t) with roots alpha^1..alpha^(2t-1)
+// (byte x is the coefficient of z^(254-x)), and byte 255 is the XOR of bytes
+// 0..254, so the extended code has d_min = 2t+1.  The field is isomorphic to the
+// polynomial-basis GF(2^8) with x^8+x^6+x^5+x^3+1 (alpha -> x).
 // Rows y=0..9 are the ten syndrome rows; columns x=0..255 are codeword positions.
 // Only rows 0..5 are used for t=3, rows 0..7 for t=4, all 10 rows for t=5.
 // Row 0 is the all-ones row (alpha^0 = 1 for all x).
