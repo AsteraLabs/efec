@@ -623,7 +623,9 @@ module rs256_t3_dec #(
     end : fifo_read_PROC
 
     // ---------------------------------------------------------------------------
-    // Output register: XOR correction pattern with delayed raw data
+    // Output register: XOR correction pattern with delayed raw data.
+    // On a decoder failure (pm_fail) the correction pattern is not a valid
+    // error estimate, so the received flit is forwarded unchanged.
     // ---------------------------------------------------------------------------
     always_ff @(posedge clk, negedge rstn) begin : output_PROC
         if (!rstn) begin
@@ -641,7 +643,7 @@ module rs256_t3_dec #(
         end else begin
             dout_vld <= ecp_ready;
             if (ecp_ready) begin
-                dout          <= ecp ^ fifo_out;
+                dout          <= ecp_fail_flag ? fifo_out : (ecp ^ fifo_out);
                 pm_no_error   <= ecp_no_error_flag;
                 pm_symbol_err <= ecp_symbol_err;
                 pm_1_error    <= ecp_1_error_flag;
